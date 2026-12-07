@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
-import type { Role, SecureEnv } from "./types";
+import type { Role, SecureEnv, UserLookup } from "./types";
 import { HttpError } from "./errors";
 
 /**
@@ -34,7 +34,7 @@ function accessKeys(team: string): JWTVerifyGetKey {
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export const authenticate =
-  <E extends SecureEnv>(deps: AuthDeps = {}): MiddlewareHandler<E> =>
+  <E extends SecureEnv>(deps: AuthDeps = {}, lookupUser?: UserLookup): MiddlewareHandler<E> =>
   async (c, next) => {
     const ctx = c as unknown as Context<SecureEnv>;
     const cfg = ctx.get("config");
@@ -61,7 +61,20 @@ export const authenticate =
       }
       if (typeof claim !== "string") throw new HttpError(403, "forbidden");
       email = claim.toLowerCase();
-      if (!cfg.ALLOWED_EMAILS.includes(email)) throw new HttpError(403, "forbidden");
+      if (!cfg.ALLOWED_EMAILS.includes(email)) {
+        // Not on the fixed list: ask the dashboard's own user list, if it has one. Any failure refuses (fail closed).
+        let role: Role | null = null;
+        if (lookupUser) {
+          try {
+            role = await lookupUser(email, c.env as Record<string, unknown>);
+          } catch {
+            role = null;
+          }
+        }
+        if (role !== "admin" && role !== "viewer") throw new HttpError(403, "forbidden");
+        ctx.set("user", { email, role });
+        return next();
+      }
     }
 
     ctx.set("user", { email, role: cfg.ADMIN_EMAILS.includes(email) ? "admin" : "viewer" });
