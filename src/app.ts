@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { ZodError, type z } from "zod";
-import type { BaseBindings, SecureEnv } from "./types";
+import type { BaseBindings, SecureEnv, UserLookup } from "./types";
 import { ConfigError, loadConfig, type BaseConfig } from "./config";
 import { HttpError } from "./errors";
 import { log } from "./log";
@@ -21,6 +21,11 @@ export interface SecureAppOptions<C extends BaseConfig, B extends BaseBindings> 
   csp?: CspAllow;
   /** Larger body limits for specific paths, e.g. { "/api/import": 600 * 1024 }. Default 64 KB. */
   bodyLimits?: Record<string, number>;
+  /**
+   * Optional: people the dashboard adds itself (stored in its own database). Checked only after a valid Cloudflare
+   * Access sign-in, and only for emails not in ALLOWED_EMAILS. See UserLookup.
+   */
+  users?: UserLookup;
   /** Test hooks. */
   deps?: AuthDeps;
 }
@@ -49,7 +54,7 @@ export function createSecureApp<C extends BaseConfig, B extends BaseBindings = B
     c.res.headers.set("X-Request-Id", c.get("requestId"));
   });
 
-  app.use("*", authenticate<E>(opts.deps));
+  app.use("*", authenticate<E>(opts.deps, opts.users));
   // MFA_MODE=app: nothing past this point until the authenticator-app step is done.
   app.use("*", mfaGate<E>());
   registerMfaAssets(app);

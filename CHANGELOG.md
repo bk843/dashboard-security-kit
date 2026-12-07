@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0 — 2026-12-07
+- **Optional dashboard-kept user list** (`createSecureApp({ users })`). For dashboards that add people from their own
+  admin page: after a valid Cloudflare Access sign-in, an email that is NOT in `ALLOWED_EMAILS` is looked up with the
+  dashboard's function (e.g. a D1 table), which returns `"admin"`, `"viewer"` or `null` (refused). Lookup errors refuse.
+  `ALLOWED_EMAILS` is never looked up, so the people listed there can't be locked out. Dev sign-in is unchanged.
+  Dashboards that don't pass `users` behave exactly as before.
+
 ## v1.1.2 — 2026-11-23
 - **Dashboards without a custom domain (workers.dev).** `check-cloudflare` switches to workers.dev
   mode when `APP_HOSTNAME` ends in `.workers.dev`: no `CF_ZONE_ID` needed, domain TLS/DNSSEC
